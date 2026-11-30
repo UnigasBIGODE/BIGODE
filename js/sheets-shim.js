@@ -47,7 +47,7 @@
   /* ---------- telas: entrada (duas colunas) e troca de senha ---------- */
   const SVG_USER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/></svg>';
   const SVG_LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
-  const olho = '<button type="button" class="pw-eye" aria-label="Mostrar senha" title="Mostrar/ocultar senha">👁</button>';
+  const olho = '<button type="button" class="pw-eye" aria-label="Mostrar senha" title="Mostrar/ocultar senha"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>';
   function ligarOlhos(raiz){
     raiz.querySelectorAll('.pw-eye').forEach(b=> b.addEventListener('click', ()=>{ const i = b.parentElement.querySelector('input'); i.type = i.type === 'password' ? 'text' : 'password'; }));
   }
@@ -58,7 +58,7 @@
       ov.innerHTML = `
         <aside class="login-brand">
           <div class="blob b1"></div><div class="blob b2"></div><div class="dots"></div>
-          <img class="logo" src="assets/logo-unigas.jpg" alt="Unigás">
+          <img class="logo" src="assets/logo-dark.png" alt="Unigás">
           <div>
             <div class="eyebrow">B.I.G.O.D.E</div>
             <h2>Cada ferramenta no lugar, cada responsável identificado.</h2>
@@ -76,11 +76,11 @@
         <main class="login-form-side">
           <div style="width:100%;max-width:420px;">
             <form class="login-card" novalidate>
-              <img class="logo-m" src="assets/logo-unigas.jpg" alt="Unigás">
+              <img class="logo-m logo-l" src="assets/logo-light.png" alt="Unigás"><img class="logo-m logo-d" src="assets/logo-dark.png" alt="Unigás">
               <h1>Entrar</h1>
               <p class="sub">Bem-vindo(a) de volta. Use sua matrícula e senha.</p>
               <div class="field"><label for="lg-mat">Matrícula</label>
-                <div class="ic">${SVG_USER}<input id="lg-mat" maxlength="9" placeholder="F0000000" autocapitalize="characters" autocomplete="username" autofocus></div></div>
+                <div class="ic">${SVG_USER}<input id="lg-mat" type="text" maxlength="9" placeholder="F0000000" autocapitalize="characters" autocomplete="username" autofocus></div></div>
               <div class="field"><label for="lg-senha">Senha</label>
                 <div class="ic pw-wrap">${SVG_LOCK}<input id="lg-senha" type="password" autocomplete="current-password">${olho}</div></div>
               <div id="lg-erro" class="erro" style="${msg ? '' : 'display:none'}">${msg || ''}</div>
@@ -92,6 +92,7 @@
         </main>`;
       document.body.appendChild(ov);
       ligarOlhos(ov);
+      if(window.bigodeUI && window.bigodeUI.botaoTema) window.bigodeUI.botaoTema(ov);
       const card = ov.querySelector('.login-card'), erro = ov.querySelector('#lg-erro'), go = ov.querySelector('.go');
       const mostrar = (t)=>{ erro.style.display = t ? '' : 'none'; erro.textContent = t || ''; if(t){ card.classList.remove('tremer'); void card.offsetWidth; card.classList.add('tremer'); } };
       try{ const old = localStorage.getItem('bigode:ultima-mat'); if(old) ov.querySelector('#lg-mat').value = old; }catch(e){}
@@ -122,7 +123,7 @@
       const ov = document.createElement('div'); ov.className = 'login';
       ov.style.gridTemplateColumns = '1fr';
       ov.innerHTML = `<main class="login-form-side"><form class="login-card" novalidate>
-          <img class="logo-m" style="display:block" src="assets/logo-unigas.jpg" alt="Unigás">
+          <img class="logo-m logo-l" style="display:block" src="assets/logo-light.png" alt="Unigás"><img class="logo-m logo-d" src="assets/logo-dark.png" alt="Unigás">
           <h1>Crie sua senha</h1>
           <p class="sub">Por segurança, troque a senha provisória por uma só sua.</p>
           <div class="field"><label>Nova senha</label><div class="ic pw-wrap">${SVG_LOCK}<input id="tn-nova" type="password" autocomplete="new-password">${olho}</div></div>
@@ -211,25 +212,18 @@
   }
 
   /* ---------- gravações (em fila, uma de cada vez) ---------- */
+  /* o aviso de "salvando" aparece na barra do topo (ui.js escuta este evento) */
   function avisoFaixa(texto, erro){
-    let b = document.getElementById('bg-faixa');
-    if(!b){
-      b = document.createElement('div'); b.id = 'bg-faixa';
-      b.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:100;font:600 11.5px Inter,sans-serif;text-align:center;padding:5px 8px;pointer-events:none;';
-      document.body.appendChild(b);
-    }
-    b.textContent = texto;
-    b.style.background = erro ? '#B00020' : '#1B1B1B'; b.style.color = '#fff';
-    b.style.opacity = texto ? '.92' : '0';
+    try{ window.dispatchEvent(new CustomEvent('bigode:estado', { detail:{ texto: texto || '', erro: !!erro } })); }catch(e){}
   }
   function gravarRemoto(acao, extra){
-    pendentes++; avisoFaixa('Salvando na planilha…');
+    pendentes++; avisoFaixa(pendentes > 1 ? pendentes + ' envios pendentes' : 'Salvando…');
     const p = fila.then(async ()=>{
       const r = await api(acao, extra);
       if(r.v === lastV + 1) lastV = r.v;     // ninguém mais gravou nesse meio-tempo
     });
     fila = p.catch(()=>{});
-    return p.then(()=>{ pendentes--; avisoFaixa(pendentes ? 'Salvando na planilha…' : ''); },
+    return p.then(()=>{ pendentes--; avisoFaixa(pendentes ? (pendentes > 1 ? pendentes + ' envios pendentes' : 'Salvando…') : ''); },
                   async (e)=>{
                     pendentes--;
                     avisoFaixa('Falha ao salvar na planilha — dados recarregados', true);
