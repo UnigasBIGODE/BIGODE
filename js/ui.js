@@ -113,6 +113,7 @@
     c.push({grupo:'Ações', titulo: escuro() ? 'Usar tema claro' : 'Usar tema escuro', ic: escuro()?ICON.sol:ICON.lua, run:()=>trocarTema(!escuro())});
     c.push({grupo:'Ações', titulo: root.classList.contains('leve') ? 'Desativar modo leve' : 'Ativar modo leve', ic:ICON.raio, run:()=>aplicarModo(root.classList.contains('leve') ? 'completo' : 'leve')});
     c.push({grupo:'Ações', titulo:'Sair do sistema', ic:ICON.sair, run:()=>window.bigodeSair && window.bigodeSair()});
+    if(app.entrega && app.entrega()) return c.filter(x=> x.grupo !== 'Ir para' || x.titulo === 'Fichas' || x.titulo === 'Minha conta');
     return c;
   }
   function montarPaleta(){

@@ -12,9 +12,9 @@
   const LS = 'bigode:sheets:sessao';
   const cache = { fichas:{}, inventario:{}, colaboradores:{} };
   const listeners = {};
-  const NOME_PERFIL = { consulta:'Visualização', responsavel:'Gerenciador', admin:'Administrador' };
+  const NOME_PERFIL = { consulta:'Visualização', entrega:'Entrega (campo)', responsavel:'Gerenciador', admin:'Administrador' };
   let sessao = null, lastV = -1, pendentes = 0, fila = Promise.resolve();
-  const podeEscrever = () => !!sessao && (sessao.perfil === 'responsavel' || sessao.perfil === 'admin');
+  const podeEscrever = () => !!sessao && (sessao.perfil === 'responsavel' || sessao.perfil === 'entrega' || sessao.perfil === 'admin');
 
   /* ---------- chamadas ao Apps Script ---------- */
   async function api(acao, extra){
@@ -275,6 +275,7 @@
     async canEdit(){ return podeEscrever(); },
     async isOwner(){ return podeEscrever(); },
     async isAdmin(){ return !!sessao && sessao.perfil === 'admin'; },
+    async isEntrega(){ return !!sessao && sessao.perfil === 'entrega'; },
     async id(){ return (sessao && sessao.nome) || 'usuario'; },
     async profiles(ids){ const out = {}; [].concat(ids).forEach(id => { out[id] = { id, name: id }; }); return out; }
   };

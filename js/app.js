@@ -10,6 +10,7 @@ let dbNs = null;
 let userNs = null;
 let canManage = false;
 let isAdmin = false;
+let isEntrega = false;   // perfil Entrega (campo): só entrega/troca de ferramentas
 let myId = null;
 let saveTimers = {};
 let localOnlyFichas = {};
@@ -339,6 +340,7 @@ async function initApp(){
   if(userNs){
     try{ canManage = await userNs.canEdit(); myId = await userNs.id(); }catch(e){ console.error(e); }
     try{ isAdmin = typeof userNs.isAdmin === 'function' ? await userNs.isAdmin() : false; }catch(e){ console.error(e); }
+    try{ isEntrega = typeof userNs.isEntrega === 'function' ? await userNs.isEntrega() : false; }catch(e){ console.error(e); }
   }
   montarShell();
   if(!dbNs){ renderUnavailable(); return; }
@@ -737,6 +739,7 @@ function showDashboard(){
   renderDashboard();
 }
 function showInventario(){
+  if(isEntrega){ showDashboard(); return; }
   currentSection = 'inventario';
   hideAllViews();
   document.getElementById('view-inventario').classList.remove('hidden');
@@ -745,6 +748,7 @@ function showInventario(){
   renderInventario();
 }
 function showColaboradores(){
+  if(isEntrega){ showDashboard(); return; }
   currentSection = 'colaboradores';
   hideAllViews();
   document.getElementById('view-colaboradores').classList.remove('hidden');
@@ -823,7 +827,7 @@ function renderTopActionsFicha(){
   const f = getFichaById(currentFichaId);
   let html = "";
   if(f && f.status === 'concluida'){ html = `<button class="btn btn-ghost" id="btn-print">Imprimir / PDF</button>`; }
-  if(f && f.status === 'aberta' && canManage){ html += ` <button class="btn ${fichaVencida(f) ? 'btn-primary' : 'btn-ghost'}" id="btn-renovar">Renovar prazo (30 dias)</button>`; }
+  if(f && f.status === 'aberta' && canManage && !isEntrega){ html += ` <button class="btn ${fichaVencida(f) ? 'btn-primary' : 'btn-ghost'}" id="btn-renovar">Renovar prazo (30 dias)</button>`; }
   if(isAdmin && f && f.status !== 'rascunho'){ html += ` <button class="btn btn-ghost" id="btn-edit-itens">Editar itens</button>`; }
   if(!canManage){ html += ` <span class="funcao-badge" style="background:var(--line); color:var(--ink-soft);">SOMENTE LEITURA</span>`; }
   document.getElementById('top-actions').innerHTML = html;
@@ -1873,7 +1877,7 @@ function obsBoxHtml(role, idx, value, cond, disabled){
 function renderItems(f){
   const container = document.getElementById('items-container');
   const entregaEditable = !f.assinaturaRetirada && canManage;
-  const devolucaoEditable = !!f.assinaturaRetirada && !f.assinaturaDevolucao && canManage;
+  const devolucaoEditable = !!f.assinaturaRetirada && !f.assinaturaDevolucao && canManage && !isEntrega;
   const importBanner = f.importada ? '<div class="locked-note" style="margin-bottom:10px;">Ficha criada pela importação do inventário geral: estes itens já estavam com o colaborador antes do sistema, por isso a retirada não tem condição, data nem assinatura. Registre a devolução normalmente quando eles voltarem.</div>' : '';
   const prazoBanner = (f.status === 'aberta' && fichaBasePrazo(f)) ? (fichaVencida(f)
     ? `<div class="locked-note" style="margin-bottom:10px; border-color:var(--ruim); color:var(--ruim);">Prazo de ${LIMITE_DIAS_FICHA} dias vencido há ${fichaDiasPrazo(f) - LIMITE_DIAS_FICHA} dia(s). Confirme com o colaborador e ${canManage ? 'renove o prazo (botão no topo) ou registre a devolução' : 'peça ao gerenciador para renovar ou registrar a devolução'}.${(f.renovacoes||[]).length ? ' Renovada ' + f.renovacoes.length + 'x.' : ''}</div>`
@@ -2198,7 +2202,7 @@ function renderSigDevolucao(f){
   }
   if(!f.assinaturaRetirada) return;
   savedBlock.classList.add('hidden'); emptyBlock.classList.remove('hidden');
-  if(canManage){
+  if(canManage && !isEntrega){
     emptyBlock.innerHTML = `<div class="sig-wrap"><canvas class="sigpad" id="canvas-devolucao"></canvas></div>
       <div class="sig-actions"><span class="sig-hint">Assine com o dedo ou o mouse na área acima.</span>
       <div style="display:flex;gap:8px;"><button class="btn btn-ghost btn-sm" id="btn-clear-devolucao">Limpar</button></div></div>`;
@@ -2222,7 +2226,7 @@ function renderBottomBar(f){
     del.className = 'btn btn-danger'; del.textContent = 'Excluir ficha';
     del.addEventListener('click', ()=> excluirFicha(f));
     bar.appendChild(del);
-  } else if(canManage && f.assinaturaRetirada && !f.assinaturaDevolucao){
+  } else if(canManage && !isEntrega && f.assinaturaRetirada && !f.assinaturaDevolucao){
     const btn = document.createElement('button');
     const jaDev = f.itens.some(i => i.devolvidoParcial);
     btn.className = 'btn btn-primary'; btn.textContent = (devAlvo !== 'todos') ? 'Confirmar devolução deste item e assinar' : (jaDev ? 'Confirmar devolução dos itens restantes e assinar' : 'Confirmar devolução e assinar');
@@ -2237,7 +2241,7 @@ function renderBottomBar(f){
     btn.className = 'btn btn-ghost'; btn.textContent = 'Imprimir / gerar PDF';
     btn.addEventListener('click', ()=> window.print());
     bar.appendChild(btn);
-    if(canManage){
+    if(canManage && !isEntrega){
       const del = document.createElement('button');
       del.className = 'btn btn-danger'; del.textContent = 'Excluir ficha';
       del.addEventListener('click', ()=> excluirFicha(f));
@@ -2358,6 +2362,7 @@ document.getElementById('side-backdrop').addEventListener('click', fecharMenu);
 function perfilAtual(){ return AUTH ? AUTH.perfil : (isAdmin ? 'admin' : (canManage ? 'responsavel' : 'consulta')); }
 function montarShell(){
   document.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('hidden', !isAdmin));
+  document.body.classList.toggle('perfil-entrega', isEntrega);   // esconde tudo que não é entrega/troca (ver tema.css)
   const nome = AUTH ? AUTH.nome : (myId || 'Usuário');
   const perfil = AUTH ? AUTH.nomePerfil() : '';
   document.getElementById('side-user').innerHTML = `<div class="avatar">${escapeHtml(iniciais(nome))}</div>
@@ -2375,6 +2380,7 @@ function montarShell(){
 
 const DESC_PERFIL = {
   consulta:'Só visualiza e exporta Excel.',
+  entrega:'Campo: só entrega e troca de ferramentas (cria a ficha, assina a retirada e troca o equipamento). Não vê inventário, manutenções, colaboradores nem indicadores, e não faz devolução.',
   responsavel:'Cadastra e edita fichas, retiradas, devoluções, locações e manutenções. Não altera nome nem exclui ferramentas.',
   admin:'Tudo do Gerenciador + usuários e senhas, renomear/excluir ferramentas e patrimônios, editar itens das fichas.'
 };
@@ -2446,7 +2452,7 @@ function modalUsuario(u, soSenha){
       <div class="field"><label>Matrícula de acesso (F + 7 números)</label><input type="text" id="mu-mat" maxlength="9" value="${escapeHtml(u ? u.matricula : '')}" ${novo ? '' : 'disabled'} placeholder="F0000000"></div>
       <div class="field"><label>Nome</label><input type="text" id="mu-nome" value="${escapeHtml(u ? u.nome : '')}"></div>
       <div class="field"><label>Perfil</label><select id="mu-perfil">
-        ${['consulta','responsavel','admin'].map(p => `<option value="${p}" ${(u ? u.perfil : 'responsavel') === p ? 'selected' : ''}>${AUTH.nomePerfil(p)}</option>`).join('')}</select>
+        ${['consulta','entrega','responsavel','admin'].map(p => `<option value="${p}" ${(u ? u.perfil : 'responsavel') === p ? 'selected' : ''}>${AUTH.nomePerfil(p)}</option>`).join('')}</select>
         <div class="hint" id="mu-desc" style="margin:6px 0 0;"></div></div>
       ${novo ? '' : `<div class="field"><label>Situação</label><select id="mu-ativo"><option value="1" ${u.ativo ? 'selected' : ''}>Ativo</option><option value="0" ${u.ativo ? '' : 'selected'}>Desativado (não consegue entrar)</option></select></div>`}
     </div>
@@ -2739,6 +2745,7 @@ function manPassaBusca(i, extra){
   return [i.nome, i.patrimonio, extra].some(t => String(t || '').toLowerCase().includes(q));
 }
 function showManutencoes(){
+  if(isEntrega){ showDashboard(); return; }
   currentSection = 'manutencoes';
   hideAllViews(); document.getElementById('view-manutencoes').classList.remove('hidden');
   updateSectionTabsUI(); setTitulo('Manutenções');
@@ -2872,6 +2879,7 @@ function irParaSecao(sec){
 }
 function listarAlertas(){
   const out = [];
+  if(isEntrega) return out;
   (inventario||[]).forEach(i=>{
     const m = manutInfo(i); if(m && m.status!=='ok') out.push({tipo:'manutencao', grave:m.status==='vencida', titulo:i.nome+(i.patrimonio?' · '+i.patrimonio:''), texto:m.label, sec:'manutencoes', ordem:diasParaManut(i)});
     const l = locacaoInfo(i); if(l && l.status!=='ok') out.push({tipo:'locacao', grave:l.status==='vencida', titulo:i.nome+(i.patrimonio?' · '+i.patrimonio:''), texto:l.label, sec:'inventario', ordem:diasParaVencer(i)});
@@ -2882,14 +2890,14 @@ function listarAlertas(){
 function buscarGlobal(q){
   q = String(q||'').trim().toLowerCase(); if(!q) return [];
   const r = [];
-  (inventario||[]).forEach(i=>{ if((i.nome+' '+(i.patrimonio||'')).toLowerCase().includes(q)) r.push({grupo:'Inventário', titulo:i.nome, info:i.patrimonio||'', ir:()=>{ invSearchTerm=q; showInventario(); const el=document.getElementById('inv-search-input'); if(el){ el.value=q; el.dispatchEvent(new Event('input')); } }}); });
-  (colaboradores||[]).forEach(c=>{ if(((c.nome||'')+' '+(c.matricula||'')).toLowerCase().includes(q)) r.push({grupo:'Colaboradores', titulo:c.nome, info:c.matricula||'', ir:()=>{ colabSearchTerm=q; showColaboradores(); const el=document.getElementById('colab-search-input'); if(el){ el.value=q; el.dispatchEvent(new Event('input')); } }}); });
+  if(!isEntrega) (inventario||[]).forEach(i=>{ if((i.nome+' '+(i.patrimonio||'')).toLowerCase().includes(q)) r.push({grupo:'Inventário', titulo:i.nome, info:i.patrimonio||'', ir:()=>{ invSearchTerm=q; showInventario(); const el=document.getElementById('inv-search-input'); if(el){ el.value=q; el.dispatchEvent(new Event('input')); } }}); });
+  if(!isEntrega) (colaboradores||[]).forEach(c=>{ if(((c.nome||'')+' '+(c.matricula||'')).toLowerCase().includes(q)) r.push({grupo:'Colaboradores', titulo:c.nome, info:c.matricula||'', ir:()=>{ colabSearchTerm=q; showColaboradores(); const el=document.getElementById('colab-search-input'); if(el){ el.value=q; el.dispatchEvent(new Event('input')); } }}); });
   (fichas||[]).forEach(f=>{ if(f.status!=='rascunho' || f.colaborador){ if(((f.colaborador||'')+' '+(f.funcao||'')).toLowerCase().includes(q)) r.push({grupo:'Fichas', titulo:f.colaborador||'(sem nome)', info:(f.funcao||'')+(f.status?' · '+f.status:''), ir:()=> showFicha(f.id)}); } });
   return r.slice(0,40);
 }
 window.bigodeApp = {
   ir: irParaSecao, alertas: listarAlertas, buscar: buscarGlobal,
-  perfil: ()=> perfilAtual(), podeAdmin: ()=> isAdmin,
+  perfil: ()=> perfilAtual(), podeAdmin: ()=> isAdmin, entrega: ()=> isEntrega,
   abrirFicha: id => showFicha(id),
   contar: ()=> ({ manut: listarAlertas().filter(a=>a.tipo==='manutencao').length, fichas: listarAlertas().filter(a=>a.tipo==='ficha').length })
 };

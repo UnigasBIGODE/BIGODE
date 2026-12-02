@@ -385,3 +385,11 @@ a{color:rgb(var(--c-brand));}
 @media (prefers-reduced-motion:reduce){ *,*::before,*::after{animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important;} }
 @media (prefers-reduced-transparency:reduce){ .side,header.top,.wrap,.login-card{-webkit-backdrop-filter:none; backdrop-filter:none; background:rgb(var(--c-card));} }
 @media print{ .vg-cena,.side,header.top,.side-backdrop,.abertura{display:none !important;} .shell{display:block; padding:0;} .wrap{padding:0; margin:0; border:0; background:none; box-shadow:none; backdrop-filter:none;} body{background:#fff !important;} :root{--ink:#111; --ink-soft:#555;} }
+
+/* ---------- PERFIL ENTREGA (campo): só fichas, entrega e troca ---------- */
+.perfil-entrega [data-sec=inventario],.perfil-entrega [data-sec=manutencoes],.perfil-entrega [data-sec=colaboradores],.perfil-entrega [data-sec=usuarios],
+.perfil-entrega .nav-label.admin-only,.perfil-entrega #btn-sino,.perfil-entrega #pop-sino,.perfil-entrega #btn-export-excel,.perfil-entrega #badge-fichas,
+.perfil-entrega .dash-toolbar:first-child,.perfil-entrega #stat-grid,.perfil-entrega #chart-grid,.perfil-entrega #top-alert-list,
+.perfil-entrega #sel-bar-fichas,.perfil-entrega .ficha-list input[type=checkbox],.perfil-entrega #card-sig-devolucao,.perfil-entrega .subgrid > div:nth-child(2){display:none !important;}
+.perfil-entrega .subgrid{grid-template-columns:1fr !important;}
+.pill.p-entrega{background:rgb(var(--c-warn) / .15); color:rgb(var(--c-warn));}

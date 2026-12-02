@@ -78,8 +78,8 @@
   });
 
   /* Perfil no modo local: padrão Administrador. Para testar os outros: index.html?perfil=consulta ou ?perfil=responsavel */
-  const PERFIL = (/[?&]perfil=(consulta|responsavel|admin)/.exec(location.search) || [])[1] || 'admin';
-  const NOME_PERFIL = { consulta:'Visualização', responsavel:'Gerenciador', admin:'Administrador' };
+  const PERFIL = (/[?&]perfil=(consulta|entrega|responsavel|admin)/.exec(location.search) || [])[1] || 'admin';
+  const NOME_PERFIL = { consulta:'Visualização', entrega:'Entrega (campo)', responsavel:'Gerenciador', admin:'Administrador' };
   const podeEscrever = PERFIL !== 'consulta';
   const LSU = 'bigode:usuarios';
   const lerU = ()=>{ try{ return JSON.parse(localStorage.getItem(LSU)) || []; }catch(e){ return []; } };
@@ -108,6 +108,7 @@
     async canEdit(){ return podeEscrever; },
     async isOwner(){ return podeEscrever; },
     async isAdmin(){ return PERFIL === 'admin'; },
+    async isEntrega(){ return PERFIL === 'entrega'; },
     async id(){ return 'Usuário local'; },
     async profiles(ids){ const out = {}; [].concat(ids).forEach(id => { out[id] = { id, name: id }; }); return out; }
   };
