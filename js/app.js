@@ -240,6 +240,70 @@ function invOptionsGrouped(lista, selectedId, extraFn){
         .map(i => `<option value="${i.id}" ${i.id === selectedId ? 'selected' : ''}>Patr. ${escapeHtml(i.patrimonio)}${i.posse === 'locado' ? ' · locado' : ''}${extraFn ? extraFn(i) : ''}</option>`).join('') +
     `</optgroup>`).join('');
 }
+
+/* ============================================================
+   COMBO COM BUSCA — troca <select data-busca> por um campo que filtra enquanto digita
+   (o <select> continua existindo, escondido, e guarda o valor escolhido)
+   ============================================================ */
+function comboNorm(t){ return String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase(); }
+function enhanceCombos(){
+  document.querySelectorAll('select[data-busca]:not([data-combo])').forEach(sel=>{
+    sel.setAttribute('data-combo','1');
+    const itens = [];
+    Array.from(sel.options).forEach(o=>{
+      if(!o.value) return;
+      const grupo = o.parentElement && o.parentElement.tagName === 'OPTGROUP' ? o.parentElement.label : '';
+      const texto = grupo ? `${grupo} — ${o.textContent.trim()}` : o.textContent.trim();
+      itens.push({ v:o.value, grupo, texto, chave: comboNorm(texto), livre: o.value === '__livre__' });
+    });
+    const box = document.createElement('div'); box.className = 'combo';
+    const inp = document.createElement('input');
+    inp.type='text'; inp.className='combo-input'; inp.autocomplete='off'; inp.setAttribute('role','combobox');
+    inp.placeholder = 'Digite o nome ou o patrimônio...';
+    const lista = document.createElement('div'); lista.className='combo-lista hidden'; lista.setAttribute('role','listbox');
+    box.appendChild(inp); box.appendChild(lista);
+    sel.style.display='none'; sel.parentNode.insertBefore(box, sel);
+    let ativo = -1, vis = [];
+    function desenhar(){
+      const q = comboNorm(inp.value).split(/\s+/).filter(Boolean);
+      vis = itens.filter(it => it.livre || q.every(t => it.chave.indexOf(t) >= 0));
+      const reais = vis.filter(it=>!it.livre).length;
+      lista.innerHTML = (vis.length ? '' : '') + vis.map((it,i)=>
+        `<div class="combo-op${i===ativo?' ativo':''}${it.livre?' livre':''}" role="option" data-i="${i}">${it.livre ? escapeHtml(it.texto) : `<b>${escapeHtml(it.grupo||'')}</b><span>${escapeHtml(it.texto.slice((it.grupo||'').length ? it.grupo.length+3 : 0))}</span>`}</div>`).join('')
+        + (reais ? '' : '<div class="combo-vazio">Nenhum equipamento encontrado.</div>');
+    }
+    function abrir(){ desenhar(); lista.classList.remove('hidden'); }
+    function fechar(){ lista.classList.add('hidden'); ativo = -1; }
+    function escolher(it){
+      sel.value = it.v;
+      inp.value = it.livre ? 'Outro (digitar manualmente)' : it.texto;
+      fechar();
+      sel.dispatchEvent(new Event('change', {bubbles:true}));
+    }
+    inp.addEventListener('focus', abrir);
+    inp.addEventListener('input', ()=>{
+      if(sel.value){ sel.value=''; sel.dispatchEvent(new Event('change', {bubbles:true})); }
+      ativo = -1; abrir();
+    });
+    inp.addEventListener('keydown', e=>{
+      if(lista.classList.contains('hidden') && (e.key==='ArrowDown')){ abrir(); return; }
+      if(e.key==='ArrowDown'){ e.preventDefault(); ativo = Math.min(vis.length-1, ativo+1); desenhar(); }
+      else if(e.key==='ArrowUp'){ e.preventDefault(); ativo = Math.max(0, ativo-1); desenhar(); }
+      else if(e.key==='Enter'){ e.preventDefault(); const it = vis[ativo>=0?ativo:(vis.filter(x=>!x.livre).length===1?vis.findIndex(x=>!x.livre):-1)]; if(it) escolher(it); }
+      else if(e.key==='Escape'){ fechar(); }
+      const el = lista.querySelector('.combo-op.ativo'); if(el && el.scrollIntoView) el.scrollIntoView({block:'nearest'});
+    });
+    lista.addEventListener('mousedown', e=>{
+      const op = e.target.closest('.combo-op'); if(!op) return;
+      e.preventDefault(); escolher(vis[+op.dataset.i]);
+    });
+    inp.addEventListener('blur', ()=> setTimeout(fechar, 120));
+  });
+}
+['esporadica-adder-wrap','items-container'].forEach(id=>{
+  const el = document.getElementById(id);
+  if(el) new MutationObserver(enhanceCombos).observe(el, {childList:true, subtree:true});
+});
 function novoColaborador(){
   return { id: uid('colab'), nome:"", funcao: FUNCOES_NOMES[0], matricula:"", criadoEm: new Date().toISOString() };
 }
@@ -1840,7 +1904,7 @@ function renderEsporadicaAdder(f){
   const disponiveis = inventario.filter(i=>!i.baixado && invDisponivel(i) > 0);
   wrap.innerHTML = `<div class="esporadica-adder">
     <label>Adicionar equipamento do inventário</label>
-    <select id="esp-select">
+    <select id="esp-select" data-busca="1">
       <option value="">Selecione um item disponível...</option>
       ${invOptionsGrouped(disponiveis, '', i => invDisponivel(i) > 1 ? ` (${invDisponivel(i)} disponíveis)` : '')}
     </select>
@@ -2044,7 +2108,7 @@ function renderTrocaForm(f, idx){
       <textarea id="troca-obs" placeholder="Motivo da condição..."></textarea>
     </div>
     <label>Novo equipamento (do inventário)</label>
-    <select id="troca-select">
+    <select id="troca-select" data-busca="1">
       <option value="">Selecione um item disponível...</option>
       ${invOptionsGrouped(disponiveis, '', i => invDisponivel(i) > 1 ? ` (${invDisponivel(i)} disponíveis)` : '')}
       <option value="__livre__">Outro (digitar manualmente)</option>
