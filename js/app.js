@@ -2511,7 +2511,7 @@ function modalUsuario(u, soSenha){
   root.innerHTML = `<div class="confirm-overlay"><div class="confirm-box modal-wide" style="max-height:92vh; overflow:auto;">
     <h3>${novo ? 'Novo usuário' : (soSenha ? 'Definir senha' : 'Editar usuário')}</h3>
     ${novo ? `<p>Escolha o colaborador na lista (preenche nome e matrícula) ou digite manualmente.</p>
-      <div class="field"><label>Buscar colaborador</label><input type="text" id="mu-busca" list="mu-colabs" placeholder="Digite o nome..."><datalist id="mu-colabs">${colaboradores.map(c => `<option value="${escapeHtml(c.nome)}">`).join('')}</datalist></div>` : `<p><b>${escapeHtml(u.nome)}</b> · ${escapeHtml(u.matricula)}</p>`}
+      <div class="field"><label>Buscar colaborador</label><div class="combo"><input type="text" id="mu-busca" class="combo-input" autocomplete="off" placeholder="Digite o nome ou a matrícula..."><div id="mu-lista" class="combo-lista hidden" role="listbox"></div></div></div>` : `<p><b>${escapeHtml(u.nome)}</b> · ${escapeHtml(u.matricula)}</p>`}
     <div ${soSenha ? 'class="hidden"' : ''}>
       <div class="field"><label>Matrícula de acesso (F + 7 números)</label><input type="text" id="mu-mat" maxlength="9" value="${escapeHtml(u ? u.matricula : '')}" ${novo ? '' : 'disabled'} placeholder="F0000000"></div>
       <div class="field"><label>Nome</label><input type="text" id="mu-nome" value="${escapeHtml(u ? u.nome : '')}"></div>
@@ -2531,10 +2531,30 @@ function modalUsuario(u, soSenha){
   const $ = id => document.getElementById(id);
   const desc = ()=>{ $('mu-desc') && ($('mu-desc').textContent = DESC_PERFIL[$('mu-perfil').value] || ''); };
   if($('mu-perfil')){ $('mu-perfil').addEventListener('change', desc); desc(); }
-  if($('mu-busca')) $('mu-busca').addEventListener('change', ()=>{
-    const c = colaboradores.find(x => x.nome === $('mu-busca').value);
-    if(c){ $('mu-nome').value = c.nome; $('mu-mat').value = matriculaLogin(c.matricula); }
-  });
+  if($('mu-busca')){
+    const inp = $('mu-busca'), lista = $('mu-lista');
+    let vis = [], ativo = -1;
+    const pegar = c => { inp.value = c.nome; $('mu-nome').value = c.nome; $('mu-mat').value = matriculaLogin(c.matricula); lista.classList.add('hidden'); };
+    const desenhar = ()=>{
+      const q = comboNorm(inp.value).split(/\s+/).filter(Boolean);
+      vis = colaboradores.filter(c => { const k = comboNorm(c.nome + ' ' + (c.matricula||'') + ' ' + (c.funcao||'')); return q.every(t => k.indexOf(t) >= 0); })
+        .sort((a,b)=> String(a.nome).localeCompare(String(b.nome))).slice(0, 40);
+      lista.innerHTML = vis.length ? vis.map((c,i)=>`<div class="combo-op${i===ativo?' ativo':''}" data-i="${i}"><b>${escapeHtml(c.nome)}</b><span>${escapeHtml(matriculaLogin(c.matricula)||'sem matrícula')}${c.funcao ? ' · ' + escapeHtml(c.funcao) : ''}</span></div>`).join('')
+        : '<div class="combo-vazio">Nenhum colaborador encontrado. Preencha nome e matrícula abaixo.</div>';
+      lista.classList.remove('hidden');
+    };
+    inp.addEventListener('focus', desenhar);
+    inp.addEventListener('input', ()=>{ ativo = -1; desenhar(); });
+    inp.addEventListener('keydown', e=>{
+      if(e.key==='ArrowDown'){ e.preventDefault(); ativo = Math.min(vis.length-1, ativo+1); desenhar(); }
+      else if(e.key==='ArrowUp'){ e.preventDefault(); ativo = Math.max(0, ativo-1); desenhar(); }
+      else if(e.key==='Enter'){ e.preventDefault(); const c = vis[ativo>=0 ? ativo : (vis.length===1 ? 0 : -1)]; if(c) pegar(c); }
+      else if(e.key==='Escape'){ lista.classList.add('hidden'); }
+      const el = lista.querySelector('.ativo'); if(el) el.scrollIntoView({block:'nearest'});
+    });
+    lista.addEventListener('mousedown', e=>{ const op = e.target.closest('.combo-op'); if(!op) return; e.preventDefault(); pegar(vis[+op.dataset.i]); });
+    inp.addEventListener('blur', ()=> setTimeout(()=> lista.classList.add('hidden'), 120));
+  }
   if($('mu-gerar')) $('mu-gerar').onclick = ()=>{ $('mu-senha').value = gerarSenha(); $('mu-senha').type = 'text'; };
   if($('mu-olho')) $('mu-olho').onclick = ()=>{ $('mu-senha').type = $('mu-senha').type === 'password' ? 'text' : 'password'; };
   $('mu-cancel').onclick = ()=>{ root.innerHTML = ''; };
