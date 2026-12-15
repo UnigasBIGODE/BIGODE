@@ -411,7 +411,7 @@ async function initApp(){
   if(!canManage){   // perfil Visualização: esconde os botões de cadastro (só consulta e exporta Excel)
     ['btn-toggle-inv-form','btn-toggle-colab-form'].forEach(id => { const el = document.getElementById(id); if(el) el.classList.add('hidden'); });
   }
-  if(canManage) document.getElementById('btn-conferir-aloc').classList.remove('hidden');
+  // botão "Conferir alocações" removido da tela a pedido
   if(downloadsNs && window.XLSX){
     document.getElementById('btn-export-excel').classList.remove('hidden');
   }
