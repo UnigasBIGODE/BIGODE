@@ -684,6 +684,83 @@ async function gerarExcel(dados, sufixo){
   showToast('Relatório exportado.');
 }
 
+
+/* ---------- Relatório mensal de gastos: locações + manutenções de um mês ----------
+   Locação: período que cobre o mês inteiro = valor mensal; parcial = valor mensal × dias no mês ÷ 30.
+   Manutenção: entra no mês em que retornou (ou em que foi enviada, se ainda não retornou). */
+async function relatorioMensal(){
+  const atual = hojeISO().slice(0,7);
+  const v = await askForm('Relatório mensal de gastos', 'Escolha o mês. O arquivo traz um resumo, as locações e as manutenções do período.',
+    [{key:'mes', label:'Mês', type:'month', value: atual, required:true}], 'Gerar relatório',
+    vals => /^\d{4}-\d{2}$/.test(vals.mes) ? '' : 'Escolha um mês válido.');
+  if(!v) return;
+  const ini = v.mes + '-01';
+  const [a, m] = v.mes.split('-').map(Number);
+  const fimEx = (m === 12 ? (a+1) + '-01' : a + '-' + String(m+1).padStart(2,'0')) + '-01';
+  const diasMes = diffDias(ini, fimEx);
+  const nomeMes = new Date(a, m-1, 1).toLocaleDateString('pt-BR', {month:'long', year:'numeric'});
+  const maxS = (x,y)=> x > y ? x : y, minS = (x,y)=> x < y ? x : y;
+
+  const loc = [], man = [];
+  inventario.forEach(i => {
+    (i.periodos||[]).forEach(p => {
+      if(!p.inicio) return;
+      const fim = p.fim || hojeISO();
+      const de = maxS(p.inicio, ini), ate = minS(fim, fimEx);
+      let dias = diffDias(de, ate);
+      if(!p.fim && fim < fimEx && fim >= ini) dias = Math.max(dias, 0);
+      if(dias <= 0) return;
+      const mensal = Number(p.valorMensal) || 0;
+      const inteiro = p.inicio <= ini && (!p.fim || p.fim >= fimEx);
+      const custo = inteiro ? mensal : mensal * Math.min(dias, diasMes) / 30;
+      loc.push({ 'Ferramenta': i.nome || '', 'Patrimônio': i.patrimonio || '', 'Fornecedor': i.fornecedor || '',
+        'Início da locação': fmtDataBR(p.inicio), 'Fim da locação': p.fim ? fmtDataBR(p.fim) : 'em curso',
+        'Dias no mês': inteiro ? diasMes : dias, 'Valor mensal (R$)': mensal, 'Custo no mês (R$)': round2(custo), 'Obs.': p.obs || '' });
+    });
+    (i.manutencoes||[]).forEach(mt => {
+      const ref = mt.dataRetorno || mt.dataEnvio;
+      if(!ref || ref < ini || ref >= fimEx) return;
+      man.push({ 'Ferramenta': i.nome || '', 'Patrimônio': i.patrimonio || '', 'Posse': i.posse === 'locado' ? 'Locado' : 'Próprio',
+        'Enviada em': fmtDataBR(mt.dataEnvio), 'Retornou em': mt.dataRetorno ? fmtDataBR(mt.dataRetorno) : 'em manutenção',
+        'Oficina': mt.oficina || '', 'Motivo': mt.motivo || '', 'Custo (R$)': Number(mt.valor) || 0, 'Obs. do retorno': mt.obsRetorno || '' });
+    });
+  });
+  loc.sort((x,y)=> String(x['Fornecedor']).localeCompare(String(y['Fornecedor'])) || String(x['Ferramenta']).localeCompare(String(y['Ferramenta'])));
+  man.sort((x,y)=> String(x['Oficina']).localeCompare(String(y['Oficina'])));
+
+  const totLoc = round2(loc.reduce((t,r)=> t + r['Custo no mês (R$)'], 0));
+  const totMan = round2(man.reduce((t,r)=> t + r['Custo (R$)'], 0));
+  const porForn = {}; loc.forEach(r => { const k = r['Fornecedor'] || '(sem fornecedor)'; porForn[k] = round2((porForn[k]||0) + r['Custo no mês (R$)']); });
+  const porOf = {}; man.forEach(r => { const k = r['Oficina'] || '(sem oficina)'; porOf[k] = round2((porOf[k]||0) + r['Custo (R$)']); });
+  const semCusto = man.filter(r => !r['Custo (R$)']).length;
+
+  const resumo = [
+    ['B.I.G.O.D.E — Relatório mensal de gastos'], ['Mês', nomeMes], ['Gerado em', new Date().toLocaleString('pt-BR')], [],
+    ['Categoria', 'Quantidade', 'Total (R$)'],
+    ['Locações', loc.length, totLoc], ['Manutenções', man.length, totMan], ['TOTAL DO MÊS', loc.length + man.length, round2(totLoc + totMan)], [],
+    ['Locação por fornecedor', '', 'Total (R$)'], ...Object.keys(porForn).sort().map(k => [k, '', porForn[k]]), [],
+    ['Manutenção por oficina', '', 'Total (R$)'], ...Object.keys(porOf).sort().map(k => [k, '', porOf[k]])
+  ];
+  if(semCusto) resumo.push([], [`Atenção: ${semCusto} manutenção(ões) do mês sem custo informado.`]);
+  if(hojeISO() < fimEx && hojeISO() >= ini) resumo.push([], ['Mês em andamento: locações em curso calculadas até hoje.']);
+
+  const wb = XLSX.utils.book_new();
+  const wsR = XLSX.utils.aoa_to_sheet(resumo); wsR['!cols'] = [{wch:38},{wch:14},{wch:16}];
+  XLSX.utils.book_append_sheet(wb, wsR, 'Resumo');
+  const add = (linhas, nome, aviso, tot, col) => {
+    const l = linhas.length ? linhas.concat([{ [Object.keys(linhas[0])[0]]: 'TOTAL', [col]: tot }]) : [{'Aviso': aviso}];
+    const ws = XLSX.utils.json_to_sheet(l);
+    const cols = Object.keys(l[0]);
+    ws['!cols'] = cols.map(c => ({ wch: Math.min(40, Math.max(c.length + 2, ...l.map(r => String(r[c] ?? '').length + 2))) }));
+    XLSX.utils.book_append_sheet(wb, ws, nome);
+  };
+  add(loc, 'Locações', 'Nenhuma locação neste mês', totLoc, 'Custo no mês (R$)');
+  add(man, 'Manutenções', 'Nenhuma manutenção neste mês', totMan, 'Custo (R$)');
+  const blob = new Blob([XLSX.write(wb, {bookType:'xlsx', type:'array'})], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  await downloadsNs.save({ filename: `bigode-gastos-${v.mes}.xlsx`, data: blob });
+  showToast(`Relatório de ${nomeMes} exportado: ${fmtBRL(totLoc + totMan)}.`);
+}
+
 /* ---------- Botão "Exportar Excel": pergunta o que exportar ---------- */
 async function exportarExcel(){
   if(!downloadsNs || !window.XLSX){ showToast('Exportação indisponível neste ambiente.'); return; }
@@ -702,10 +779,12 @@ async function exportarExcel(){
     }
     opcoes.push(`Tudo que está listado agora em ${nomeAba} (${listaAtual.length})`); modos.push('lista');
     opcoes.push('Tudo: fichas, inventário e colaboradores'); modos.push('tudo');
+    opcoes.push('Relatório mensal de gastos (locações + manutenções)'); modos.push('mensal');
 
     const pick = await askChoice('O que exportar?', 'Dica: marque as caixinhas nas listas para exportar só alguns colaboradores, fichas ou itens.', opcoes);
     if(pick === null) return;
     const modo = modos[pick];
+    if(modo === 'mensal') return relatorioMensal();
 
     const nomesDe = (cs)=> new Set(cs.map(c => (c.nome||'').toLowerCase()));
     const fichasDe = (cs, extra)=>{ const nm = nomesDe(cs); return fichas.filter(f => (extra && extra.has(f.id)) || nm.has((f.colaborador||'').toLowerCase())); };
