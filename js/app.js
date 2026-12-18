@@ -568,8 +568,7 @@ function linhasFichasDe(lista){
         'Última renovação do prazo': f.renovadoEm ? fmtDate(f.renovadoEm) : '',
         'Renovações': (f.renovacoes||[]).length || '',
         'Dias com os itens': (f.status === 'aberta' && f.dataAssinaturaRetirada) ? Math.floor((Date.now() - new Date(f.dataAssinaturaRetirada).getTime())/86400000) : '',
-        'Prazo de 30 dias': f.status === 'aberta' ? (fichaVencida(f) ? 'Vencido' : 'Em dia') : '',
-        'Devolução assinada em': f.dataAssinaturaDevolucao ? fmtDate(f.dataAssinaturaDevolucao) : ''
+          'Devolução assinada em': f.dataAssinaturaDevolucao ? fmtDate(f.dataAssinaturaDevolucao) : ''
       };
       if(!f.itens.length){ out.push(Object.assign({}, base)); return; }
       f.itens.forEach(it=>{
@@ -947,7 +946,8 @@ function renderTopActionsDashboard(){
 const LIMITE_DIAS_FICHA = 30;
 function fichaBasePrazo(f){ return f.renovadoEm || f.dataAssinaturaRetirada || null; }
 function fichaDiasPrazo(f){ const b = fichaBasePrazo(f); return b ? Math.floor((Date.now() - new Date(b).getTime())/86400000) : 0; }
-function fichaVencida(f){ return f.status === 'aberta' && !!fichaBasePrazo(f) && fichaDiasPrazo(f) >= LIMITE_DIAS_FICHA; }
+const PRAZO_FICHA_ATIVO = false;   // aviso de 30 dias desligado (ferramentas ficam muito tempo com o colaborador)
+function fichaVencida(f){ return PRAZO_FICHA_ATIVO && f.status === 'aberta' && !!fichaBasePrazo(f) && fichaDiasPrazo(f) >= LIMITE_DIAS_FICHA; }
 function fichaProximoAviso(f){ const b = fichaBasePrazo(f); return b ? new Date(new Date(b).getTime() + LIMITE_DIAS_FICHA*86400000).toISOString() : null; }
 async function renovarFicha(id){
   if(!canManage) return;
@@ -970,7 +970,7 @@ function renderTopActionsFicha(){
   const f = getFichaById(currentFichaId);
   let html = "";
   if(f && f.status === 'concluida'){ html = `<button class="btn btn-ghost" id="btn-print">Imprimir / PDF</button>`; }
-  if(f && f.status === 'aberta' && canManage && !isEntrega){ html += ` <button class="btn ${fichaVencida(f) ? 'btn-primary' : 'btn-ghost'}" id="btn-renovar">Renovar prazo (30 dias)</button>`; }
+  if(PRAZO_FICHA_ATIVO && f && f.status === 'aberta' && canManage && !isEntrega){ html += ` <button class="btn ${fichaVencida(f) ? 'btn-primary' : 'btn-ghost'}" id="btn-renovar">Renovar prazo (30 dias)</button>`; }
   if(isAdmin && f && f.status !== 'rascunho'){ html += ` <button class="btn btn-ghost" id="btn-edit-itens">Editar itens</button>`; }
   if(!canManage){ html += ` <span class="funcao-badge" style="background:var(--line); color:var(--ink-soft);">SOMENTE LEITURA</span>`; }
   document.getElementById('top-actions').innerHTML = html;
